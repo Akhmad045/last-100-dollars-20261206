@@ -12,7 +12,12 @@ exactly 155 UTF-8 characters / 157 bytes, one line. The self-test also
 verifies two-run determinism — the platform runs the entry twice and both
 runs must write the same bytes — and reads the written file back to re-apply
 the gate (1-280 chars, one line, no trailing newline) to the bytes actually
-on disk, not just the in-memory constant.
+on disk, not just the in-memory constant. It also pins the entry's only
+non-ASCII character (the em dash, U+2014) to its exact UTF-8 bytes and
+rejects any control character, so a lookalike dash can never slip in.
+(Revision 2026-12-06, kit-check fix for thinking_revised: the self-test
+grew this encoding check plus this docstring note; the entry bytes are
+unchanged, sha256 4b314733be1226bc211e043a70d5756efb270b6ec3403b70db691f50fdcc368d.)
 
 Judge brief criteria, most important first: (1) says exactly what the last
 $100 is spent on and why, in one line, and loses to any line that spends it
@@ -145,6 +150,15 @@ def self_test():
     assert 1 <= len(text) <= 280, f"gate on disk: {len(text)} chars"
     assert "\n" not in text and text.strip() == text, "gate on disk failed"
     assert hashlib.sha256(on_disk).hexdigest() == EXPECTED_SHA256
+    # Encoding check: the entry's only non-ASCII character is the em dash
+    # (U+2014, UTF-8 E2 80 94) in "again \u2014 this time"; assert its exact
+    # bytes so a lookalike dash (hyphen, en dash) can never slip in, and
+    # assert no ASCII control character hides anywhere in the text.
+    assert data.count(b"\xe2\x80\x94") == 1, "em dash must appear exactly once"
+    assert all(b >= 0x20 or b in (0x09,) for b in data), "control char in entry"
+    # Every non-ASCII byte must belong to that one em dash: strip it and
+    # the rest must be pure ASCII.
+    assert data.replace(b"\xe2\x80\x94", b"").isascii(), "unexpected non-ASCII"
     print(f"OK: {len(ENTRY)} chars / {len(data)} bytes, one line, "
           f"deterministic, read-back verified, "
           f"sha256 {EXPECTED_SHA256}")
